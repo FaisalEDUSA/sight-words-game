@@ -92,6 +92,7 @@ dialog button{background:var(--sun);margin:12px 0 4px 10px}
 <p>اقرأ الكلمة أمامه وليُعدها بعدك، ثم اضغط «تحتاج تدريبًا». في النهاية تظهر هذه الكلمات لتلعبوا جولة تركّز عليها.</p>
 <h3>على السبورة الذكية</h3>
 <p>زر المسافة أو السهم الأيسر للتقدم، والسهم الأيمن للرجوع. يمكنك التحكم من جهازك والأطفال يقرؤون.</p>
+<p style="font-size:15px">نطق الكلمات صوت مولّد من ElevenLabs.</p>
 <button data-x>هيا نلعب</button>
 </dialog>
 <dialog id="win" aria-labelledby="wh">
@@ -203,7 +204,7 @@ function move(to,then){
 }
 function next(){
   if(busy||pos>=words.length)return;
-  sndHop(pos);pos++;draw();
+  hush();sndHop(pos);pos++;draw();
   move(spots[pos-1],()=>{if(pos===words.length)winT=setTimeout(()=>move(gate,win),500)});
 }
 let winT=0;
@@ -242,26 +243,16 @@ addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||e.repe
   const onBtn=e.target.closest?.('button');
   if(e.key==='ArrowLeft'||((e.key===' '||e.key==='Enter')&&!onBtn)){e.preventDefault();next()}
   else if(e.key==='ArrowRight'){e.preventDefault();back()}});
-// Spoken word: on this standalone site, the device's own Arabic voice.
-const SAY={'يَسار':'يَسَار','خَلف':'خَلْف','فَوق':'فَوْق','كُل':'كُلّ','بَعض':'بَعْض','تَحت':'تَحْت'};
-let tts=null;
-const ready=Promise.resolve(window.claude?.use?.('tts')).then(t=>tts=t,()=>null);
-const synth=window.speechSynthesis,voice=()=>synth?.getVoices().find(v=>/^ar/i.test(v.lang));
-voice();
-let msgT=0;
+// Spoken word: one recorded clip per word, audio/<place in WORDS>.mp3
+const clips=WORDS.map((_,i)=>{const a=new Audio(`audio/${i}.mp3`);a.preload='auto';return a});
+let msgT=0,clip=null;
 const msg=t=>{clearTimeout(msgT);$('msg').textContent=t;$('msg').hidden=!t;if(t)msgT=setTimeout(()=>msg(''),6000)};
-const device=w=>new Promise((ok,no)=>{const v=voice();if(!v)return no({code:'no_voice'});
-  const u=new SpeechSynthesisUtterance(w);u.voice=v;u.lang=v.lang;u.rate=.75;u.onend=ok;u.onerror=no;synth.cancel();synth.speak(u)});
-let turn=0;
+const hush=()=>{if(clip){clip.pause();clip=null}$('hear').classList.remove('say')};
 $('hear').onclick=async()=>{
   const w=words[pos];if(!w)return;
-  const text=SAY[w]||w,me=++turn;msg('');$('hear').classList.add('say');
-  try{
-    if(!tts)await Promise.race([ready,new Promise(r=>setTimeout(r,4000))]);
-    if(tts)await tts.speak(text,{language:'ar',rate:.8}).catch(e=>{if(me!==turn)return;if(voice())return device(text);throw e});
-    else await device(text);
-  }catch(e){if(me===turn)msg(e?.code==='rate_limited'||e?.code==='busy'?'انتظر لحظة ثم اضغط مرة أخرى.':'لا يوجد صوت عربي في هذا الجهاز. أضفه من إعدادات الصوت أو اللغة، ثم أعد فتح اللعبة.')}
-  finally{if(me===turn)$('hear').classList.remove('say')}
+  hush();msg('');
+  const c=clip=clips[WORDS.indexOf(w)];$('hear').classList.add('say');c.currentTime=0;c.onended=()=>{if(clip===c)hush()};
+  try{await c.play()}catch(e){if(e.name!=='AbortError'&&clip===c){hush();msg('تعذّر تشغيل الصوت. تأكد من الاتصال بالإنترنت ثم اضغط مرة أخرى.')}}
 };
 
 const ro=new ResizeObserver(()=>{const m=B.parentElement;if((m.clientWidth>m.clientHeight*1.05)!==wide){halt();build()}});
