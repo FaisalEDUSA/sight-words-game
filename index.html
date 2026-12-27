@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لعبة الكلمات البصرية</title>
+<meta name="claude:search" content="Arabic sight-words board game for young children. A little falcon walks a winding path of 24 word tiles from the start sign to a castle; the child reads each word and taps it, the tile lights up with a sound and the falcon hops on. Includes undo, shuffle, a button that speaks the word, a practice list and teacher tips. لعبة مسار تفاعلية لقراءة الكلمات البصرية.">
+<style>
+@font-face{font-family:Naskh;src:url(fonts/naskh.woff2) format("woff2");font-weight:700}
+@font-face{font-family:Baloo;src:url(fonts/baloo.woff2) format("woff2");font-weight:700}
+:root{color-scheme:light;--ink:#16324a;--sky:#7fd0f5;--grass:#7cbf3a;--deep:#3f8427;--sun:#ffd23f;--red:#e2483d}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--grass);color:var(--ink);font:700 17px/1.6 Baloo,"Baloo Bhaijaan 2",Tahoma,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer;border:0;min-height:48px;border-radius:16px;padding:6px 16px;background:#fff;box-shadow:0 4px 0 #2b5c1a}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #2b5c1a}
+button:focus-visible,.tile:focus-visible path{outline:4px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+main{flex:1;min-height:0;position:relative;overflow:hidden;background:linear-gradient(#58bdf0,#c9effc 34%,var(--grass) 34%)}
+#board{position:absolute;inset:0;width:100%;height:100%;overflow:visible;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+#board text{text-anchor:middle;font-family:Naskh,"Noto Naskh Arabic",serif;font-weight:700;fill:var(--ink)}
+#board .big{font-family:Baloo,"Baloo Bhaijaan 2",sans-serif;font-size:54px;fill:#fff;stroke:#14598a;stroke-width:12px;paint-order:stroke;stroke-linejoin:round}
+.tile{cursor:pointer}
+.tile path{fill:#fff;stroke:#1c2b33;stroke-width:6;stroke-linejoin:round;transition:fill .25s}
+.tile text{font-size:42px;pointer-events:none}
+.tile.done path{fill:#ffeba0}
+.tile.on path{fill:var(--sun);stroke:#e07b00;stroke-width:8}
+.tile .halo{display:none;fill:none;stroke:#fff6b8;stroke-width:26;stroke-linejoin:round;opacity:.85}
+.tile.on .halo{display:block;fill:none;stroke:#fff6b8;stroke-width:26}
+.tile.next .halo{display:block;fill:none;stroke:#fff;stroke-width:20;animation:pulse 1.3s ease-in-out infinite}
+.tile.on .g{animation:pop .45s ease-out}
+.tile.no .g{animation:shake .35s}
+.g{transform-box:fill-box;transform-origin:center}
+.tile .dot{display:none;fill:var(--red);stroke:#fff;stroke-width:3}
+.tile.hard .dot{display:block}
+@keyframes pulse{50%{opacity:.15}}
+@keyframes pop{40%{transform:scale(1.16)}}
+@keyframes shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.walk .l1{animation:leg .22s linear infinite alternate}.walk .l2{animation:leg .22s linear infinite alternate-reverse}
+.walk .wing{animation:wing .16s linear infinite alternate}
+@keyframes leg{from{transform:rotate(-28deg)}to{transform:rotate(28deg)}}
+@keyframes wing{to{transform:rotate(38deg)}}
+.l1{transform-origin:-10px -22px}.l2{transform-origin:10px -22px}.wing{transform-origin:-14px -52px}
+#bits i{position:absolute;top:-20px;width:12px;height:18px;border-radius:3px;animation:fall 3s linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(700deg)}}
+</style>
+<main>
+<svg id="board" role="group" aria-label="مسار الكلمات البصرية"></svg>
+<div id="bits" aria-hidden="true"></div>
+</main>
+
+<style>
+nav{background:var(--deep);padding:10px max(12px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center}
+#go{background:var(--sun);font-size:21px;padding-inline:26px}
+#count{color:#fff;font-size:18px;min-width:74px;text-align:center}
+#msg{flex-basis:100%;margin:0;text-align:center;color:#fff;font-size:16px}
+#hear.say{background:#ffeba0}
+nav .s{color:#fff}nav .s,nav .s:active{box-shadow:none}
+nav .s{background:#2f691c}
+@media(max-width:600px){nav{gap:7px;padding-top:8px}nav button{font-size:15px;padding-inline:11px;min-height:44px}#go{font-size:18px;padding-inline:18px}#count{font-size:16px;min-width:58px}}
+</style>
+<nav aria-label="أزرار اللعبة">
+<p id="msg" role="status" hidden></p>
+<span id="count" aria-live="polite"></span>
+<button id="go">قرأتُها، تقدَّم</button>
+<button id="hear">اسمع الكلمة</button>
+<button id="hard">تحتاج تدريبًا</button>
+<button id="back">رجوع خطوة</button>
+<button id="again" class="s">من البداية</button>
+<button id="mix" class="s">خلط الكلمات</button>
+<button id="mute" class="s" aria-pressed="false">كتم الصوت</button>
+<button id="full" class="s">ملء الشاشة</button>
+<button id="help" class="s">طريقة اللعب</button>
+</nav>
+
+<style>
+dialog{border:0;border-radius:26px;padding:26px;width:min(620px,calc(100vw - 32px));max-height:88vh;overflow:auto;color:var(--ink);background:#fff}
+dialog::backdrop{background:#0b2a3ccc}
+dialog h2{font-size:32px;line-height:1.2;margin:0 0 10px}
+dialog h3{font-size:20px;margin:16px 0 2px;color:#14598a}
+dialog p,dialog ol{margin:0 0 8px;font-weight:400;font-family:Naskh,serif;font-size:18px;line-height:1.75}
+dialog ol{padding-inline-start:24px}
+dialog button{background:var(--sun);margin:12px 0 4px 10px}
+#hardlist{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+#hardlist span{background:#ffeba0;border-radius:12px;padding:4px 16px;font:700 28px/1.7 Naskh,serif}
+</style>
+<dialog id="tips" aria-labelledby="th">
+<h2 id="th">طريقة اللعب</h2>
+<ol><li>الكلمة التي يومض إطارها هي الكلمة المطلوبة.</li><li>يقرؤها الطفل بصوت واضح، ثم ينقر عليها.</li><li>تضيء الكلمة ويصدر صوت، وينتقل الصقر إليها.</li><li>يستمر حتى يصل إلى القلعة.</li></ol>
+<h3>إذا تعثّر الطفل</h3>
+<p>اقرأ الكلمة أمامه وليُعدها بعدك، ثم اضغط «تحتاج تدريبًا». في النهاية تظهر هذه الكلمات لتلعبوا جولة تركّز عليها.</p>
+<h3>على السبورة الذكية</h3>
+<p>زر المسافة أو السهم الأيسر للتقدم، والسهم الأيمن للرجوع. يمكنك التحكم من جهازك والأطفال يقرؤون.</p>
+<button data-x>هيا نلعب</button>
+</dialog>
+<dialog id="win" aria-labelledby="wh">
+<h2 id="wh">أحسنت! وصلت إلى القلعة</h2>
+<p id="wp"></p><div id="hardlist"></div>
+<button id="train">جولة على هذه الكلمات</button><button id="replay">نلعب من جديد</button>
+</dialog>
+
+<script>
+{
+const WORDS=['يَمِين','أَمَام','يَسار','خَلف','أُخْت','هَلْ','إِلَى','فَوق','مِنْ','عَلَى','هُوَ','هِيَ','فِي','كُل','بَعض','بَيْنَ','مَعَ','لِأَنَّ','هَذَا','هَذِهِ','عِنْدَ','هُنَا','هُنَاكَ','تَحت'];
+const $=i=>document.getElementById(i),B=$('board'),ar=n=>n.toLocaleString('ar-SA-u-nu-arab');
+const calm=matchMedia('(prefers-reduced-motion:reduce)');
+// pos: how many words have been read; the falcon stands on word pos-1
+let words=[...WORDS],pos=0,hard=[],muted=false,busy=false,raf=0,wide=null,spots=[],gate,home;
+
+/* ---------- sound ---------- */
+let ac;
+const tone=(f,t=0,d=.2,v=.2,type='sine',to=f)=>{
+  if(muted)return;
+  ac??=new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();
+  const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+t;
+  o.type=type;o.frequency.setValueAtTime(f,s);o.frequency.exponentialRampToValueAtTime(to,s+d);
+  g.gain.setValueAtTime(.0001,s);g.gain.exponentialRampToValueAtTime(v,s+.015);g.gain.exponentialRampToValueAtTime(.0001,s+d);
+  o.connect(g).connect(ac.destination);o.start(s);o.stop(s+d+.02)};
+const SCALE=[523,587,659,784,880];
+const note=n=>SCALE[n%5]*(1+Math.floor(n%10/5));
+const sndHop=n=>{tone(note(n),0,.35,.22,'triangle');tone(note(n)*1.5,.07,.3,.1);tone(260,.12,.2,.16,'sine',620);tone(260,.36,.2,.16,'sine',620);tone(170,.6,.12,.25,'sine',80)};
+const sndNo=()=>{tone(240,0,.16,.14,'triangle',190);tone(190,.15,.2,.14,'triangle',150)};
+const sndWin=()=>[523,659,784,1047,784,1047,1319].forEach((f,i)=>{tone(f,i*.15,.4,.2,'triangle');tone(f/2,i*.15,.4,.1)});
+
+/* ---------- pictures ---------- */
+const cloud=(x,y,s)=>`<g transform="translate(${x} ${y}) scale(${s})"><path d="M-70 20a26 26 0 0 1 6-50 38 38 0 0 1 70-14 30 30 0 0 1 50 20 23 23 0 0 1 6 44Z" fill="#fff"/><path d="M-70 20a26 26 0 0 1-22-22q30 16 164 8a23 23 0 0 1-10 14Z" fill="#d5edf8"/></g>`;
+const flower=(x,y,c)=>`<g transform="translate(${x} ${y})"><path d="M0 0v22M0 16q-12-2-13-10 11 0 13 10" stroke="#3f8427" stroke-width="4" fill="#3f8427"/>${[0,72,144,216,288].map(a=>`<circle cy="-8" r="6.5" fill="${c}" transform="rotate(${a})"/>`).join('')}<circle r="5" fill="#ffd23f"/></g>`;
+const palm=(x,y,s)=>`<g transform="translate(${x} ${y}) scale(${s})"><ellipse cx="14" cy="2" rx="44" ry="8" fill="#5b9c2b"/><path d="M-9 0Q0-60-6-112h13Q14-60 11 0Z" fill="#a8713d"/><path d="M4 0q7-60 0-112h3Q14-60 11 0Z" fill="#7d5029"/>${[-160,-125,-90,-55,-20,8,-188].map(a=>`<path d="M0 0Q34-22 68 4 34-2 0 0Z" fill="${a%2?'#3f8427':'#4f9a30'}" transform="translate(0 -112) rotate(${a})"/>`).join('')}<circle cx="-7" cy="-104" r="6" fill="#c2541d"/><circle cx="6" cy="-101" r="6" fill="#a8430f"/></g>`;
+const sign=(x,y,t)=>`<g transform="translate(${x} ${y})"><ellipse cx="6" cy="2" rx="60" ry="8" fill="#5b9c2b"/><path d="M-50 0v-180M50 0v-180" stroke="#6d4321" stroke-width="10" stroke-linecap="round"/><path d="M-62-174q62 12 124 0v46q-62 12-124 0Z" fill="#fff3d3" stroke="#6d4321" stroke-width="5" stroke-linejoin="round"/><text y="-134" style="font-size:31px">${t}</text></g>`;
+const castle=(x,y)=>{const tw=(a,w,h,c)=>`<path d="M${a} 0v${-h}h${w}V0Z" fill="#e9d2a4"/><path d="M${a+w*.66} 0v${-h}h${w*.34}V0Z" fill="#cfae76"/><path d="M${a-7} ${-h}L${a+w/2} ${-h-46}L${a+w+7} ${-h}Z" fill="#e2483d"/><path d="M${a+w/2} ${-h-46}L${a+w+7} ${-h}H${a+w*.62}Z" fill="#b8322b"/><path d="M${a+w/2} ${-h-44}v-24l20 8-20 8" fill="${c}" stroke="#6d4321" stroke-width="3"/><path d="M${a+w/2-6} ${-h+36}v-12a6 6 0 0 1 12 0v12Z" fill="#7a5a30"/>`;
+return `<g transform="translate(${x} ${y})"><ellipse cx="8" cy="2" rx="98" ry="11" fill="#5b9c2b"/>${tw(-22,44,116,'#ffd23f')}<path d="M-62 0v-72h14v10h14v-10h14v10h14v-10h14v10h14v-10h14v10h14v-10h12V0Z" fill="#f4e0b5"/>${tw(-88,36,84,'#58bdf0')}${tw(52,36,84,'#58bdf0')}<path d="M-20 0v-28a20 20 0 0 1 40 0V0Z" fill="#7a4a22"/><path d="M0-48V0" stroke="#57320f" stroke-width="3"/><text y="26" style="font-size:29px;fill:#fff;stroke:#3f8427;stroke-width:7px;paint-order:stroke">النهاية</text></g>`};
+// original falcon chick, feet at 0,0, facing right
+const falcon=`<g id="hero" pointer-events="none"><ellipse id="shade" rx="30" ry="7" fill="#2c5a14" opacity=".45"/><g id="body">
+<g class="l1"><path d="M-10-22V-4h12" stroke="#f29a1f" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g class="l2"><path d="M10-22V-4h12" stroke="#f29a1f" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+<path d="M-24-30l-22 6 8-17Z" fill="#6b4023"/>
+<rect x="-39" y="-62" width="22" height="34" rx="9" fill="#e2483d" stroke="#5a1712" stroke-width="3"/>
+<ellipse cy="-40" rx="28" ry="27" fill="#9a6236" stroke="#4a2a14" stroke-width="3.5"/>
+<ellipse cx="8" cy="-36" rx="18" ry="20" fill="#fff0d2"/><path d="M0-42l4 5 4-5M9-34l4 5 4-5M-1-28l4 5 4-5" stroke="#c98d55" stroke-width="2.5" fill="none"/>
+<path d="M-8-104q-12-10-6-18 5 4 8 10 0-12 9-15 3 10-1 22Z" fill="#6b4023" stroke="#4a2a14" stroke-width="3"/>
+<circle cy="-81" r="29" fill="#9a6236" stroke="#4a2a14" stroke-width="3.5"/>
+<path d="M-6-60q-8-22 4-34 14-10 25 4 8 20-8 34-14 6-21-4Z" fill="#fff0d2"/>
+<circle cx="2" cy="-84" r="8.5" fill="#2a1a10"/><circle cx="20" cy="-84" r="7.5" fill="#2a1a10"/><circle cx="5" cy="-87" r="3" fill="#fff"/><circle cx="22" cy="-87" r="2.7" fill="#fff"/>
+<path d="M1-74l-3 9M21-74l2 8" stroke="#6b4023" stroke-width="4" stroke-linecap="round"/>
+<path d="M7-76q14-5 15 5-1 8-7 9 1-6-8-7Z" fill="#ffb52b" stroke="#a35d05" stroke-width="2.5" stroke-linejoin="round"/>
+<g class="wing"><path d="M-14-54q-20 8-15 33 17-3 22-22 1-9-7-11Z" fill="#7a4826" stroke="#4a2a14" stroke-width="3.5" stroke-linejoin="round"/></g>
+<path d="M-20-57q20 11 41-1l-1 8q-20 9-39 1Z" fill="#168a8a" stroke="#0b4d4d" stroke-width="2.5"/>
+</g></g>`;
+
+/* ---------- board ---------- */
+function build(){
+  const m=B.parentElement;wide=m.clientWidth>m.clientHeight*1.05;
+  const W=wide?1280:720,H=wide?760:1040,R=95,HW=46;
+  const ys=wide?[640,450,260]:[915,725,535,345],L=wide?240:165,Rt=wide?1040:555;
+  const x0=wide?1075:560,x1=wide?295:505;
+  let d=`M${x0} ${ys[0]}`;
+  ys.forEach((y,i)=>{const left=i%2===0,last=i===ys.length-1;
+    d+=`H${last?x1:left?L:Rt}`;if(!last)d+=`A${R} ${R} 0 0 ${left?1:0} ${left?L:Rt} ${ys[i+1]}`});
+  B.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const hz=wide?215:270;
+  B.innerHTML=`
+  <g pointer-events="none"><rect x="-3000" y="-3000" width="7000" height="3001" fill="#58bdf0"/><linearGradient id="sk" x2="0" y2="1"><stop stop-color="#58bdf0"/><stop offset="1" stop-color="#d3f2fd"/></linearGradient><rect x="-3000" width="7000" height="${hz+20}" fill="url(#sk)"/>
+  <g transform="translate(${wide?1165:640} ${wide?92:95}) scale(${wide?1:.8})">${[...Array(12)].map((_,i)=>`<path d="M-11-58L0-84 11-58Z" fill="#ff9f1c" transform="rotate(${i*30})"/>`).join('')}<circle r="54" fill="#ffd23f"/><path d="M38-38A54 54 0 1 1-38 38 62 62 0 0 0 38-38Z" fill="#ffbe1f"/><circle cx="-17" cy="-8" r="5.500"/><circle cx="17" cy="-8" r="5.500"/><path d="M-16 11q16 17 32 0" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/></g>
+  ${cloud(wide?300:110,wide?70:190,wide?.9:.7)}${cloud(wide?960:430,wide?150:205,.65)}${cloud(-260,110,1)}${cloud(W+260,150,1.1)}
+  <ellipse cx="${W*.2}" cy="${hz+190}" rx="1100" ry="230" fill="#a5d65c"/><ellipse cx="${W*.95}" cy="${hz+260}" rx="1300" ry="280" fill="#8fcb48"/>
+  <rect x="-3000" y="${hz+170}" width="7000" height="4000" fill="#7cbf3a"/><ellipse cx="${W*.35}" cy="${H*.8}" rx="1500" ry="210" fill="#72b433"/><ellipse cx="${W*.8}" cy="${H+60}" rx="1700" ry="170" fill="#69a92d"/>
+  ${wide?palm(1235,400,.9)+palm(46,560,1)+palm(-190,520,1.2)+palm(1470,600,1.3):palm(-160,560,1.2)+palm(880,600,1.2)}
+  ${(wide?[[330,730],[700,728],[960,735],[60,690],[-80,640],[1380,690],[640,356],[840,545]]:[[70,1000],[330,1005],[480,1012],[330,640],[-90,800],[800,900]]).map((p,i)=>flower(...p,['#ff7bac','#fff','#ff9f1c'][i%3])).join('')}
+  <text class="big" x="${wide?640:330}" y="${wide?82:98}">${wide?'هيا نقرأ الكلمات البصرية':'هيا نقرأ'}</text>${wide?'':'<text class="big" x="330" y="166">الكلمات البصرية</text>'}
+  ${wide?castle(130,300):castle(618,400)}${wide?sign(1195,690,'البداية'):sign(650,960,'البداية')}</g>
+  <path id="way" d="${d}" fill="none"/><g id="tiles"></g>${falcon}`;
+  const way=$('way'),T=way.getTotalLength(),n=words.length,step=T/n,gap=5;
+  const at=s=>{const p=way.getPointAtLength(s),a=way.getPointAtLength(Math.max(0,s-1)),b=way.getPointAtLength(Math.min(T,s+1)),l=Math.hypot(b.x-a.x,b.y-a.y);return{x:p.x,y:p.y,tx:(b.x-a.x)/l,ty:(b.y-a.y)/l}};
+  spots=[];
+  $('tiles').innerHTML=words.map((w,i)=>{
+    const s0=i*step+gap,s1=(i+1)*step-gap,o=[],q=[];
+    for(let k=0;k<=8;k++){const p=at(s0+(s1-s0)*k/8);o.push([p.x-p.ty*HW,p.y+p.tx*HW]);q.unshift([p.x+p.ty*HW,p.y-p.tx*HW])}
+    const path='M'+[...o,...q].map(p=>p.map(v=>v.toFixed(1)).join(' ')).join('L')+'Z',c=at((s0+s1)/2);
+    // Stand where no unread word is hidden: above the tile, or inside the bend.
+    const row=ys.findIndex(y=>Math.abs(y-c.y)<2);let sx=c.x,sy=c.y-HW+4,lx=c.x,ly=c.y;
+    if(row<0){const r=ys.findIndex((y,j)=>c.y<y&&c.y>ys[j+1]),cy=(ys[r]+ys[r+1])/2,cx=r%2===0?L:Rt,h=Math.hypot(cx-c.x,cy-c.y);lx-=(cx-c.x)/h*(wide?1:7);ly-=(cy-c.y)/h*5;
+      if(!(c.y<cy&&Math.abs(c.tx)>.75)){const l=Math.hypot(cx-c.x,cy-c.y);sx=c.x+(cx-c.x)/l*88;sy=c.y+(cy-c.y)/l*88+46}}
+    spots.push({x:sx,y:sy});
+    return `<g class="tile" data-i="${i}" role="button" aria-label="${w}"><path class="halo" d="${path}"/><g class="g"><path d="${path}"/><text x="${lx}" y="${ly+13}">${w}</text><circle class="dot" cx="${c.x+34}" cy="${c.y-32}" r="8"/></g></g>`}).join('');
+  home=wide?{x:1195,y:694}:{x:650,y:964};gate=wide?{x:150,y:312}:{x:600,y:412};
+  place(pos?spots[pos-1]:home,-1);draw();
+}
+let face=-1;
+function place(p,f=face,up=0){face=f;$('hero').setAttribute('transform',`translate(${p.x} ${p.y})`);$('body').setAttribute('transform',`translate(0 ${-up}) scale(${f} 1)`);$('shade').setAttribute('rx',30-up*.3)}
+function draw(){
+  document.querySelectorAll('.tile').forEach((t,i)=>{t.classList.toggle('done',i<pos-1);t.classList.toggle('on',i===pos-1);t.classList.toggle('next',i===pos);t.classList.toggle('hard',hard.includes(words[i]));i===pos?t.setAttribute('tabindex',0):t.removeAttribute('tabindex')});
+  $('count').textContent=`${ar(pos)} من ${ar(words.length)}`;
+  $('back').disabled=!pos;$('back').style.opacity=pos?1:.55;
+}
+function move(to,then){
+  const m=/translate\((\S+) (\S+)\)/.exec($('hero').getAttribute('transform')),a={x:+m[1],y:+m[2]},t0=performance.now(),D=calm.matches?1:680,f=Math.abs(to.x-a.x)<4?face:Math.sign(to.x-a.x);
+  busy=true;$('hero').classList.add('walk');
+  const tick=t=>{const k=Math.min(1,Math.max(0,(t-t0)/D)),e=k*k*(3-2*k);
+    place({x:a.x+(to.x-a.x)*e,y:a.y+(to.y-a.y)*e},f,Math.abs(Math.sin(k*Math.PI*2))*24);
+    if(k<1)raf=requestAnimationFrame(tick);else{busy=false;$('hero').classList.remove('walk');then?.()}};
+  raf=requestAnimationFrame(tick);
+}
+function next(){
+  if(busy||pos>=words.length)return;
+  sndHop(pos);pos++;draw();
+  move(spots[pos-1],()=>{if(pos===words.length)winT=setTimeout(()=>move(gate,win),500)});
+}
+let winT=0;
+const halt=()=>{cancelAnimationFrame(raf);clearTimeout(winT);busy=false;$('hero').classList.remove('walk')};
+function back(){if(!pos)return;halt();pos--;tone(420,0,.25,.16,'sine',230);draw();move(pos?spots[pos-1]:home)}
+function start(list){halt();words=list;pos=0;$('bits').innerHTML='';build()}
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function win(){
+  sndWin();
+  if(!calm.matches)$('bits').innerHTML=[...Array(60)].map((_,i)=>`<i style="left:${Math.random()*100}%;background:${['#e2483d','#ffd23f','#58bdf0','#ff7bac','#fff'][i%5]};animation-delay:${Math.random()*1.2}s"></i>`).join('');
+  $('wp').textContent=hard.length?'هذه الكلمات تحتاج إلى تدريب أكثر:':`قرأت ${ar(words.length)} كلمة ومشيت الطريق كله.`;
+  $('hardlist').innerHTML=hard.map(w=>`<span>${w}</span>`).join('');$('train').hidden=!hard.length;
+  setTimeout(()=>{if(pos===words.length&&!$('win').open)$('win').showModal()},1300);
+}
+// Practice round: each marked word up to 3 times, the rest filled from the other words.
+function train(){
+  const n=WORDS.length,r=Math.min(3,Math.max(1,Math.floor(n/hard.length))),base=Array(r).fill(hard).flat();
+  const pool=[...base,...shuffle(WORDS.filter(w=>!hard.includes(w)))].slice(0,n);
+  let l=shuffle(pool);for(let k=0;k<400&&l.some((w,i)=>w===l[i+1]);k++)l=shuffle(pool);
+  hard=[];$('win').close();start(l);
+}
+
+/* ---------- controls ---------- */
+B.addEventListener('click',e=>{const t=e.target.closest('.tile');if(!t||busy)return;const i=+t.dataset.i;
+  if(i===pos)next();else if(i>pos){sndNo();t.classList.remove('no');t.getBoundingClientRect();t.classList.add('no');setTimeout(()=>t.classList.remove('no'),400)}});
+$('go').onclick=next;$('back').onclick=back;
+$('again').onclick=()=>{hard=[];start(words)};
+$('mix').onclick=()=>{hard=[];start(shuffle(WORDS))};
+$('hard').onclick=()=>{const w=words[pos];if(!w)return;hard=hard.includes(w)?hard.filter(x=>x!==w):[...hard,w];tone(500,0,.18,.12);draw()};
+$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'تشغيل الصوت':'كتم الصوت';$('mute').setAttribute('aria-pressed',muted)};
+$('help').onclick=()=>$('tips').showModal();document.querySelector('[data-x]').onclick=()=>$('tips').close();
+$('replay').onclick=()=>{hard=[];$('win').close();start([...WORDS])};$('train').onclick=train;
+if(!document.fullscreenEnabled)$('full').hidden=true;
+$('full').onclick=()=>(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{$('full').hidden=true});
+addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||e.repeat)return;
+  const onBtn=e.target.closest?.('button');
+  if(e.key==='ArrowLeft'||((e.key===' '||e.key==='Enter')&&!onBtn)){e.preventDefault();next()}
+  else if(e.key==='ArrowRight'){e.preventDefault();back()}});
+// Spoken word: on this standalone site, the device's own Arabic voice.
+const SAY={'يَسار':'يَسَار','خَلف':'خَلْف','فَوق':'فَوْق','كُل':'كُلّ','بَعض':'بَعْض','تَحت':'تَحْت'};
+let tts=null;
+const ready=Promise.resolve(window.claude?.use?.('tts')).then(t=>tts=t,()=>null);
+const synth=window.speechSynthesis,voice=()=>synth?.getVoices().find(v=>/^ar/i.test(v.lang));
+voice();
+let msgT=0;
+const msg=t=>{clearTimeout(msgT);$('msg').textContent=t;$('msg').hidden=!t;if(t)msgT=setTimeout(()=>msg(''),6000)};
+const device=w=>new Promise((ok,no)=>{const v=voice();if(!v)return no({code:'no_voice'});
+  const u=new SpeechSynthesisUtterance(w);u.voice=v;u.lang=v.lang;u.rate=.75;u.onend=ok;u.onerror=no;synth.cancel();synth.speak(u)});
+let turn=0;
+$('hear').onclick=async()=>{
+  const w=words[pos];if(!w)return;
+  const text=SAY[w]||w,me=++turn;msg('');$('hear').classList.add('say');
+  try{
+    if(!tts)await Promise.race([ready,new Promise(r=>setTimeout(r,4000))]);
+    if(tts)await tts.speak(text,{language:'ar',rate:.8}).catch(e=>{if(me!==turn)return;if(voice())return device(text);throw e});
+    else await device(text);
+  }catch(e){if(me===turn)msg(e?.code==='rate_limited'||e?.code==='busy'?'انتظر لحظة ثم اضغط مرة أخرى.':'لا يوجد صوت عربي في هذا الجهاز. أضفه من إعدادات الصوت أو اللغة، ثم أعد فتح اللعبة.')}
+  finally{if(me===turn)$('hear').classList.remove('say')}
+};
+
+const ro=new ResizeObserver(()=>{const m=B.parentElement;if((m.clientWidth>m.clientHeight*1.05)!==wide){halt();build()}});
+const boot=d=>{if(Array.isArray(d?.words)&&d.words.length&&d.words.every(w=>WORDS.includes(w))){words=d.words;pos=Math.min(d.pos|0,words.length);hard=(d.hard||[]).filter(w=>WORDS.includes(w))}build();ro.observe(B.parentElement)};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({words,pos,hard}));
+hot?.ready?hot.ready(boot):boot(hot?.data);
+}
+</script></body></html>
